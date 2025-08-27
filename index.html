@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Fishing Cabin Game</title>
+  <style>
+    body { margin:0; font-family:Arial, sans-serif; background:#87CEEB; overflow:hidden; }
+    #hud { position:fixed; top:0; left:0; right:0; background:rgba(0,0,0,0.7); color:white; padding:10px; display:flex; justify-content:space-between; align-items:center; font-size:18px; }
+    #hud-left { display:flex; gap:20px; }
+    #hud-right { display:flex; gap:10px; align-items:center; }
+    #locationName { font-weight:bold; }
+    #gameArea { margin-top:60px; text-align:center; }
+    .screen { display:none; }
+    button { padding:10px 20px; margin:10px; font-size:18px; }
+    #fishImg { width:150px; display:none; margin:20px auto; }
+    #fade { position:fixed; top:0; left:0; width:100%; height:100%; background:black; opacity:0; pointer-events:none; transition:opacity 1s; }
+    #dayPopup { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,0.8); color:white; font-size:40px; padding:20px; display:none; }
+    #backpackIcon { width:40px; height:40px; cursor:pointer; }
+    #inventoryPanel { position:fixed; top:60px; right:10px; width:250px; max-height:400px; overflow-y:auto; background:rgba(0,0,0,0.9); color:white; padding:10px; display:none; border:2px solid white; }
+    #inventoryPanel h3 { margin-top:0; }
+  </style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="hud-left">
+    <div id="locationName">Lake District</div>
+    <div id="time">6:00</div>
+    <div id="day">Day 1</div>
+    <div id="coins">Coins: 0</div>
+    <div id="hunger">Hunger: 100</div>
+  </div>
+  <div id="hud-right">
+    <img id="backpackIcon" src="https://cdn-icons-png.flaticon.com/512/679/679922.png" alt="Backpack">
+  </div>
+</div>
+
+<div id="inventoryPanel">
+  <h3>Backpack</h3>
+  <ul id="inventoryList"></ul>
+</div>
+
+<div id="gameArea">
+  <!-- LAKE -->
+  <div id="lakeScreen" class="screen">
+    <h2>Lake District</h2>
+    <img id="fishImg" src="">
+    <div>
+      <button onclick="castLine()">Cast / Reel</button>
+    </div>
+    <div>
+      <button onclick="goRight()">→ To Cabin</button>
+    </div>
+  </div>
+
+  <!-- CABIN OUTSIDE -->
+  <div id="outsideScreen" class="screen">
+    <h2>Cabin Outside</h2>
+    <button onclick="goLeft()">← To Lake</button>
+    <button onclick="enterCabin()">Enter Cabin</button>
+    <button onclick="upgradeRod()">Upgrade Rod</button>
+  </div>
+
+  <!-- CABIN BEDROOM -->
+  <div id="bedroomScreen" class="screen">
+    <h2>Cabin Bedroom</h2>
+    <button onclick="sleep()">Sleep</button>
+    <button onclick="goRight()">→ To Kitchen</button>
+    <button onclick="goLeft()">← Outside</button>
+  </div>
+
+  <!-- CABIN KITCHEN -->
+  <div id="kitchenScreen" class="screen">
+    <h2>Cabin Kitchen</h2>
+    <button onclick="cookFish()">Cook Fish</button>
+    <button onclick="sellFish()">Sell Fish</button>
+    <button onclick="goLeft()">← Bedroom</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="dayPopup"></div>
+
+<script>
+let location = "Lake District";
+let day = 1;
+let time = 6; // hours
+let minutes = 0;
+let hunger = 100;
+let coins = 0;
+let rodLevel = 1;
+let fishing = false;
+let currentFish = null;
+let fishInventory = {}; // store fish counts
+
+// Expanded fish tables
+const fishTable = {
+  1: [
+    {name:"Minnow", rarity:0.70, coins:2, img:"https://via.placeholder.com/150/blue"},
+    {name:"Perch", rarity:0.10, coins:5, img:"https://via.placeholder.com/150/green"},
+    {name:"Bluegill", rarity:0.08, coins:6, img:"https://via.placeholder.com/150/cyan"},
+    {name:"Crappie", rarity:0.06, coins:8, img:"https://via.placeholder.com/150/purple"},
+    {name:"Catfish", rarity:0.04, coins:15, img:"https://via.placeholder.com/150/grey"},
+    {name:"Pike", rarity:0.01, coins:25, img:"https://via.placeholder.com/150/olive"},
+    {name:"Golden Carp", rarity:0.005, coins:50, img:"https://via.placeholder.com/150/gold"},
+    {name:"Rainbow Trout", rarity:0.003, coins:80, img:"https://via.placeholder.com/150/rainbow"},
+    {name:"Albino Catfish", rarity:0.002, coins:120, img:"https://via.placeholder.com/150/white"}
+  ],
+  2: [
+    {name:"Bass", rarity:0.40, coins:10, img:"https://via.placeholder.com/150/brown"},
+    {name:"Salmon", rarity:0.25, coins:20, img:"https://via.placeholder.com/150/orange"},
+    {name:"Walleye", rarity:0.15, coins:25, img:"https://via.placeholder.com/150/green"},
+    {name:"Sturgeon", rarity:0.10, coins:40, img:"https://via.placeholder.com/150/grey"},
+    {name:"Steelhead", rarity:0.05, coins:50, img:"https://via.placeholder.com/150/silver"},
+    {name:"Electric Eel", rarity:0.03, coins:75, img:"https://via.placeholder.com/150/yellow"},
+    {name:"Anglerfish", rarity:0.01, coins:120, img:"https://via.placeholder.com/150/black"},
+    {name:"Golden Bass", rarity:0.005, coins:200, img:"https://via.placeholder.com/150/gold"},
+    {name:"Crystal Fish", rarity:0.005, coins:400, img:"https://via.placeholder.com/150/lightblue"}
+  ],
+  3: [
+    {name:"Swordfish", rarity:0.30, coins:30, img:"https://via.placeholder.com/150/navy"},
+    {name:"Tuna", rarity:0.20, coins:40, img:"https://via.placeholder.com/150/blue"},
+    {name:"Grouper", rarity:0.15, coins:60, img:"https://via.placeholder.com/150/green"},
+    {name:"Octopus", rarity:0.10, coins:80, img:"https://via.placeholder.com/150/red"},
+    {name:"Squid", rarity:0.08, coins:90, img:"https://via.placeholder.com/150/pink"},
+    {name:"Manta Ray", rarity:0.07, coins:120, img:"https://via.placeholder.com/150/black"},
+    {name:"Giant Catfish", rarity:0.05, coins:150, img:"https://via.placeholder.com/150/grey"},
+    {name:"Coelacanth", rarity:0.04, coins:250, img:"https://via.placeholder.com/150/darkblue"},
+    {name:"Dragonfish", rarity:0.005, coins:500, img:"https://via.placeholder.com/150/purple"},
+    {name:"Shark", rarity:0.005, coins:1000, img:"https://via.placeholder.com/150/black"}
+  ]
+};
+
+function updateHUD(){
+  document.getElementById("locationName").innerText = location;
+  document.getElementById("day").innerText = "Day " + day;
+  document.getElementById("time").innerText = time + ":" + (minutes<10?"0":"")+minutes;
+  document.getElementById("coins").innerText = "Coins: " + coins;
+  document.getElementById("hunger").innerText = "Hunger: " + hunger;
+  updateInventoryPanel();
+}
+
+// Time system
+setInterval(()=>{
+  minutes+=15;
+  if(minutes>=60){ minutes=0; time++; }
+  if(time>=24){ time=0; day++; }
+  hunger -= 1;
+  if(hunger<=0){ alert("You starved! Game Over."); location.reload(); }
+  updateHUD();
+}, 4500); // 3 minutes per day
+
+// Screens
+function showScreen(screenId){
+  document.querySelectorAll(".screen").forEach(s=>s.style.display="none");
+  document.getElementById(screenId).style.display="block";
+}
+showScreen("lakeScreen");
+
+function goLeft(){
+  if(location=="Cabin Outside"){ location="Lake District"; showScreen("lakeScreen"); }
+  else if(location=="Cabin Bedroom"){ location="Cabin Outside"; showScreen("outsideScreen"); }
+  else if(location=="Cabin Kitchen"){ location="Cabin Bedroom"; showScreen("bedroomScreen"); }
+  updateHUD();
+}
+function goRight(){
+  if(location=="Lake District"){ location="Cabin Outside"; showScreen("outsideScreen"); }
+  else if(location=="Cabin Outside"){ location="Cabin Bedroom"; showScreen("bedroomScreen"); }
+  else if(location=="Cabin Bedroom"){ location="Cabin Kitchen"; showScreen("kitchenScreen"); }
+  updateHUD();
+}
+function enterCabin(){ location="Cabin Bedroom"; showScreen("bedroomScreen"); updateHUD(); }
+
+// Fishing
+function castLine(){
+  if(fishing){ // Reel in
+    if(currentFish){
+      addToInventory(currentFish);
+      alert("Caught: "+currentFish.name);
+      document.getElementById("fishImg").style.display="none";
+      currentFish=null;
+    }
+    fishing=false;
+  } else { // Cast
+    fishing=true;
+    document.getElementById("fishImg").style.display="none";
+    setTimeout(()=>{
+      let roll=Math.random();
+      let fishList=fishTable[rodLevel];
+      let cum=0;
+      for(let f of fishList){
+        cum+=f.rarity;
+        if(roll<cum){ currentFish=f; break; }
+      }
+      if(currentFish){
+        document.getElementById("fishImg").src=currentFish.img;
+        document.getElementById("fishImg").style.display="block";
+      }
+    },2000);
+  }
+}
+
+// Sleep
+function sleep(){
+  fadeScreen(true);
+  setTimeout(()=>{
+    time=9; minutes=0; day++;
+    fadeScreen(false);
+    dayPopup("Day "+day);
+    updateHUD();
+  },5000);
+}
+function fadeScreen(show){
+  document.getElementById("fade").style.opacity= show?1:0;
+}
+function dayPopup(text){
+  let d=document.getElementById("dayPopup");
+  d.innerText=text;
+  d.style.display="block";
+  setTimeout(()=>{ d.style.display="none"; },2000);
+}
+
+// Cooking
+function cookFish(){
+  let firstFish = getFirstFish();
+  if(!firstFish){ alert("No fish to cook!"); return; }
+  removeFromInventory(firstFish.name);
+  alert("Cooking "+firstFish.name+"...");
+  setTimeout(()=>{
+    hunger+=30;
+    if(hunger>100) hunger=100;
+    alert("You ate the cooked "+firstFish.name);
+    updateHUD();
+  },15000);
+}
+
+// Selling
+function sellFish(){
+  let firstFish = getFirstFish();
+  if(!firstFish){ alert("No fish to sell!"); return; }
+  removeFromInventory(firstFish.name);
+  coins+=firstFish.coins;
+  alert("Sold "+firstFish.name+" for "+firstFish.coins+" coins");
+  updateHUD();
+}
+
+// Upgrades
+function upgradeRod(){
+  if(rodLevel>=3){ alert("Max rod reached!"); return; }
+  let cost=[0,100,500]; // cost per level
+  if(coins>=cost[rodLevel]){
+    coins-=cost[rodLevel];
+    rodLevel++;
+    alert("Upgraded to rod level "+rodLevel);
+  } else { alert("Not enough coins!"); }
+  updateHUD();
+}
+
+// Inventory functions
+function addToInventory(fish){
+  if(!fishInventory[fish.name]) fishInventory[fish.name]={...fish,count:0};
+  fishInventory[fish.name].count++;
+  updateInventoryPanel();
+}
+function removeFromInventory(fishName){
+  if(fishInventory[fishName]){
+    fishInventory[fishName].count--;
+    if(fishInventory[fishName].count<=0) delete fishInventory[fishName];
+  }
+  updateInventoryPanel();
+}
+function getFirstFish(){
+  let keys=Object.keys(fishInventory);
+  if(keys.length==0) return null;
+  return fishInventory[keys[0]];
+}
+function updateInventoryPanel(){
+  let list=document.getElementById("inventoryList");
+  list.innerHTML="";
+  for(let name in fishInventory){
+    let f=fishInventory[name];
+    let li=document.createElement("li");
+    li.textContent=name+" x"+f.count;
+    list.appendChild(li);
+  }
+}
+
+// Backpack toggle
+document.getElementById("backpackIcon").onclick=()=>{
+  let panel=document.getElementById("inventoryPanel");
+  panel.style.display=(panel.style.display=="none"?"block":"none");
+};
+
+updateHUD();
+</script>
+</body>
+</html>
